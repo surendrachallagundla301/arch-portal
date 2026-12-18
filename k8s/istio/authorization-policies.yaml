@@ -1,0 +1,45 @@
+# Default deny: with an empty spec, no request to any workload in the namespace is allowed
+# unless another policy below allows it. Kubelet health probes are unaffected, because Istio
+# rewrites them to go through the sidecar agent rather than the inbound listener.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: arch-portal
+spec: {}
+---
+# Only the ingress gateway may call the API, and only under /api.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: api-from-gateway
+  namespace: arch-portal
+spec:
+  selector:
+    matchLabels: { app: arch-portal-api }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/istio-ingress/sa/istio-ingressgateway"]
+      to:
+        - operation:
+            paths: ["/api", "/api/*"]
+---
+# Only the ingress gateway may call the web frontend, and only with read methods.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: web-from-gateway
+  namespace: arch-portal
+spec:
+  selector:
+    matchLabels: { app: arch-portal-web }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/istio-ingress/sa/istio-ingressgateway"]
+      to:
+        - operation:
+            methods: ["GET", "HEAD"]

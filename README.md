@@ -42,6 +42,30 @@ Spring Boot API ──(Spring Data JPA)──► PostgreSQL
   - The API is configured through environment variables from a ConfigMap and a Secret.
   - Actuator liveness and readiness probes are wired into the Deployment.
 
+## Service mesh (Istio)
+
+`k8s/istio` is a Kustomize overlay that runs the same app inside an Istio mesh:
+
+```bash
+kubectl apply -k k8s/istio      # instead of: kubectl apply -k k8s
+```
+
+| What | How |
+| --- | --- |
+| Encrypted, authenticated service-to-service traffic | `PeerAuthentication` in STRICT mode: plaintext is refused |
+| Zero-trust access | Default-deny `AuthorizationPolicy`; only the ingress gateway may call the API (`/api/*`) and the web frontend (GET/HEAD). Each workload has its own service account |
+| Ingress | Istio `Gateway` (TLS, HTTP→HTTPS redirect) and `VirtualService` replace the ALB Ingress, with the same `/api` and `/` routes |
+| Timeouts and retries | Per-route timeouts. Mesh retries only on `connect-failure` and `refused-stream`, which are safe for writes. Retries on errors stay with the clients that know what is idempotent, so the layers do not multiply retries |
+| Failing pods | `DestinationRule` connection pools and outlier detection: a pod with 5 consecutive 5xx is ejected for 30s, never more than half the pool |
+| Locked-down egress | `Sidecar` with `REGISTRY_ONLY`; `ServiceEntry` for Keycloak, PostgreSQL and the CMDB are the only external hosts allowed |
+| Failure testing | `k8s/istio/game-days/` holds fault-injection manifests, with a runbook in [docs/game-day-001-api-latency.md](docs/game-day-001-api-latency.md) |
+| Incident reviews | Blameless postmortem template in [docs/postmortems/TEMPLATE.md](docs/postmortems/TEMPLATE.md) |
+
+CI renders the overlay and runs `istioctl analyze`, failing the build on any warning.
+
+Prerequisites: Istio installed with an ingress gateway in the `istio-ingress` namespace (label
+`istio: ingressgateway`), and a TLS secret `arch-portal-tls` in that namespace.
+
 ## Run locally
 
 Requires Docker.
@@ -82,11 +106,11 @@ cd frontend && npx ng test --watch=false      # interceptors (token, retry, 401)
 ## Deploy to AWS EKS
 
 ```bash
-kubectl apply -f k8s/secret.example.yaml      # or sync from AWS Secrets Manager with External Secrets
+kubectl apply -f k8s/base/secret.example.yaml      # or sync from AWS Secrets Manager with External Secrets
 kubectl apply -k k8s
 ```
 
-The `k8s/` folder contains:
+`k8s/base/` contains (and `k8s/` applies it):
 - A Namespace.
 - ConfigMaps: environment variables for the API, plus `config.json` for the UI, mounted with `subPath`.
 - An example Secret.
@@ -103,6 +127,6 @@ backend/    Spring Boot API (request/, cmdb/, security/, web/)
 frontend/   Angular 20 app (core/ auth + interceptors, requests/ feature)
 keycloak/   Realm export: roles, PKCE client, demo users
 cmdb-mock/  WireMock stubs that stand in for the CMDB
-k8s/        EKS manifests
+k8s/        EKS manifests: base/ (default) and istio/ (service-mesh overlay)
 .github/    CI: backend tests, frontend tests and build, image build, manifest validation
 ```

@@ -1,0 +1,21 @@
+# Every workload in the namespace accepts mutual TLS only; plaintext connections are refused.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: arch-portal
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: arch-portal-api
+  namespace: arch-portal
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: arch-portal-web
+  namespace: arch-portal

@@ -1,0 +1,40 @@
+# The external hosts the API depends on. With the Sidecar resource's REGISTRY_ONLY egress policy,
+# these are the only destinations outside the cluster the pods can reach.
+#
+# The API talks TLS to Keycloak and the CMDB itself, so the mesh sees opaque TLS for them and
+# adds no HTTP retries. The CMDB is retried only by the app's Spring Retry (3 attempts, backoff).
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: keycloak
+  namespace: arch-portal
+spec:
+  hosts: [sso.example.com]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+    - { number: 443, name: tls, protocol: TLS }
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: cmdb
+  namespace: arch-portal
+spec:
+  hosts: [cmdb.example.internal]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+    - { number: 443, name: tls, protocol: TLS }
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: postgres
+  namespace: arch-portal
+spec:
+  hosts: [arch-portal-db.example.internal]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+    - { number: 5432, name: tcp-postgres, protocol: TCP }

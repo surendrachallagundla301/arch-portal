@@ -50,3 +50,20 @@ jobs:
           docker build -t arch-portal-web:${{ github.sha }} frontend
       - name: Validate Kubernetes manifests
         run: kubectl kustomize k8s > /dev/null
+
+  istio:
+    runs-on: ubuntu-latest
+    env:
+      ISTIO_VERSION: '1.24.2'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install istioctl
+        run: |
+          curl -fsSL "https://github.com/istio/istio/releases/download/${ISTIO_VERSION}/istioctl-${ISTIO_VERSION}-linux-amd64.tar.gz" | tar xz
+          sudo mv istioctl /usr/local/bin/
+      - name: Render the mesh overlay
+        run: kubectl kustomize k8s/istio > istio-rendered.yaml
+      - name: Analyze mesh config (fails on errors and warnings)
+        run: |
+          istioctl analyze --use-kube=false --failure-threshold Warning \
+            istio-rendered.yaml k8s/istio/game-days/api-latency.yaml

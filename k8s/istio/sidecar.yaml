@@ -1,0 +1,14 @@
+# Limits what each sidecar knows about and can reach: services in this namespace, the Istio
+# control plane, and the ServiceEntries above. Any other outbound host is blocked.
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: default
+  namespace: arch-portal
+spec:
+  egress:
+    - hosts:
+        - "./*"
+        - "istio-system/*"
+  outboundTrafficPolicy:
+    mode: REGISTRY_ONLY

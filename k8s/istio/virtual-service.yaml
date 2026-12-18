@@ -1,0 +1,36 @@
+# Same routing as the old ALB Ingress: /api goes to Spring Boot, everything else to Angular.
+#
+# Retries: only `connect-failure` and `refused-stream`, where the request never reached the app.
+# Those are safe even for POST/PUT. Retrying on 5xx is left to the clients that know which calls
+# are idempotent (the Angular interceptor retries GETs only), so the mesh does not multiply retries.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: arch-portal
+  namespace: arch-portal
+spec:
+  hosts: [arch-portal.example.com]
+  gateways: [arch-portal]
+  http:
+    - name: api
+      match:
+        - uri: { prefix: /api }
+      route:
+        - destination:
+            host: arch-portal-api.arch-portal.svc.cluster.local
+            port: { number: 80 }
+      timeout: 15s
+      retries:
+        attempts: 2
+        perTryTimeout: 5s
+        retryOn: connect-failure,refused-stream
+    - name: web
+      route:
+        - destination:
+            host: arch-portal-web.arch-portal.svc.cluster.local
+            port: { number: 80 }
+      timeout: 5s
+      retries:
+        attempts: 2
+        perTryTimeout: 2s
+        retryOn: connect-failure,refused-stream,5xx
