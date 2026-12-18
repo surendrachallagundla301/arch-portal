@@ -1,0 +1,42 @@
+# Game-day fault: adds a 6s delay to half of the requests to /api/requests.
+# NOT part of the kustomization. Apply it on purpose, run the game day, then delete it:
+#
+#   kubectl apply  -f k8s/istio/game-days/api-latency.yaml
+#   kubectl delete -f k8s/istio/game-days/api-latency.yaml
+#
+# It replaces the `arch-portal` VirtualService for the duration of the test, keeping the same routes.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: arch-portal
+  namespace: arch-portal
+spec:
+  hosts: [arch-portal.example.com]
+  gateways: [arch-portal]
+  http:
+    - name: api-requests-delayed
+      match:
+        - uri: { prefix: /api/requests }
+      fault:
+        delay:
+          percentage: { value: 50 }
+          fixedDelay: 6s
+      route:
+        - destination:
+            host: arch-portal-api.arch-portal.svc.cluster.local
+            port: { number: 80 }
+      timeout: 15s
+    - name: api
+      match:
+        - uri: { prefix: /api }
+      route:
+        - destination:
+            host: arch-portal-api.arch-portal.svc.cluster.local
+            port: { number: 80 }
+      timeout: 15s
+    - name: web
+      route:
+        - destination:
+            host: arch-portal-web.arch-portal.svc.cluster.local
+            port: { number: 80 }
+      timeout: 5s

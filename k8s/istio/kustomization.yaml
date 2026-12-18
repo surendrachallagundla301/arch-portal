@@ -1,0 +1,59 @@
+# Istio service-mesh overlay for the Architecture Review Portal.
+#
+#   kubectl apply -k k8s/istio      # instead of `kubectl apply -k k8s`
+#
+# Builds on the base manifests and:
+#   - turns on sidecar injection and STRICT mTLS for the namespace
+#   - replaces the ALB Ingress with an Istio Gateway + VirtualService
+#   - adds per-service timeouts, safe retries, connection pools and outlier detection
+#   - denies all traffic by default, then allows only the paths the app needs
+#   - limits egress to the registered external hosts (Keycloak, PostgreSQL, CMDB)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../
+  - peer-authentication.yaml
+  - gateway.yaml
+  - virtual-service.yaml
+  - destination-rules.yaml
+  - authorization-policies.yaml
+  - service-entries.yaml
+  - sidecar.yaml
+patches:
+  # Sidecar injection for every pod in the namespace.
+  - target: { kind: Namespace, name: arch-portal }
+    patch: |-
+      - op: add
+        path: /metadata/labels
+        value: { istio-injection: enabled }
+  # Traffic now enters through the Istio ingress gateway, so the ALB Ingress is removed.
+  - target: { kind: Ingress, name: arch-portal }
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: arch-portal
+        namespace: arch-portal
+  # Name the service ports so Istio treats them as HTTP instead of guessing.
+  - target: { kind: Service, name: arch-portal-api }
+    patch: |-
+      - op: add
+        path: /spec/ports/0/name
+        value: http
+  - target: { kind: Service, name: arch-portal-web }
+    patch: |-
+      - op: add
+        path: /spec/ports/0/name
+        value: http
+  # Each workload gets its own service account, so authorization policies can name it.
+  - target: { kind: Deployment, name: arch-portal-api }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/serviceAccountName
+        value: arch-portal-api
+  - target: { kind: Deployment, name: arch-portal-web }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/serviceAccountName
+        value: arch-portal-web

@@ -1,0 +1,35 @@
+# Connection limits and outlier detection: a pod that keeps returning 5xx is taken out of the
+# load-balancing pool for a while, instead of receiving its share of traffic.
+# maxEjectionPercent 50 keeps at least one of the two replicas in service.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: arch-portal-api
+  namespace: arch-portal
+spec:
+  host: arch-portal-api.arch-portal.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    connectionPool:
+      tcp: { maxConnections: 200, connectTimeout: 2s }
+      http: { http1MaxPendingRequests: 100, maxRequestsPerConnection: 0, idleTimeout: 60s }
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: arch-portal-web
+  namespace: arch-portal
+spec:
+  host: arch-portal-web.arch-portal.svc.cluster.local
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50

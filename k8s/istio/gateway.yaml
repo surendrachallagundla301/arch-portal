@@ -1,0 +1,20 @@
+# TLS terminates at the Istio ingress gateway (installed in the istio-ingress namespace).
+# The certificate secret `arch-portal-tls` must live in that namespace, e.g. synced by cert-manager.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: arch-portal
+  namespace: arch-portal
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port: { number: 443, name: https, protocol: HTTPS }
+      hosts: [arch-portal.example.com]
+      tls:
+        mode: SIMPLE
+        credentialName: arch-portal-tls
+    - port: { number: 80, name: http, protocol: HTTP }
+      hosts: [arch-portal.example.com]
+      tls:
+        httpsRedirect: true
